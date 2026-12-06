@@ -18,6 +18,24 @@ create table if not exists products (
   created_at  timestamptz not null default now()
 );
 
+-- Collections group listings in the shop (e.g. "Signature Collection · Original edition").
+-- Added after launch: every listing that existed before collections belongs to 'signature'.
+create table if not exists collections (
+  id          text primary key,
+  name        text not null,
+  subtitle    text not null default '',
+  sort        integer not null default 0,
+  created_at  timestamptz not null default now()
+);
+
+-- Only when there are no collections at all, so a collection an admin deleted doesn't come back.
+insert into collections (id, name, subtitle, sort)
+select 'signature', 'Signature Collection', 'The original edition', 1
+where not exists (select 1 from collections);
+
+-- A collection can't be deleted while it still has listings (on delete restrict).
+alter table products add column if not exists collection_id text references collections (id) on delete restrict;
+
 create sequence if not exists order_number start 1001;
 
 create table if not exists orders (
@@ -62,6 +80,7 @@ alter table products enable row level security;
 alter table orders   enable row level security;
 alter table posts    enable row level security;
 alter table staff    enable row level security;
+alter table collections enable row level security;
 
 -- Seed: the six listings already in the shop, and the existing posts. Only inserted if missing.
 insert into products (id, name, hex, tint, price, stock, shown, description, sort) values
@@ -72,6 +91,11 @@ insert into products (id, name, hex, tint, price, stock, shown, description, sor
   ('onyx',     'Onyx',     '#1C1C1E', '#D7D7DC', 149, 26, true, 'Charcoal cord that goes with everything.', 5),
   ('pearl',    'Pearl',    '#EFEBE3', '#E6E6EF', 149,  0, true, 'Soft white cord.', 6)
 on conflict (id) do nothing;
+
+-- Listings without a collection (the ones from before collections existed, and the seed above)
+-- go in the first collection, which is the Signature Collection.
+update products set collection_id = (select id from collections order by sort, created_at limit 1)
+where collection_id is null;
 
 insert into posts (id, title, category, status, body, published_at, created_at) values
   ('p1', 'Set up your Shellie in minutes on your own', 'Tips', 'published',

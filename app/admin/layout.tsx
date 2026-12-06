@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { listOrders, listPosts, listProducts } from "@/lib/db";
+import { listCollections, listOrders, listPosts, listProducts } from "@/lib/db";
 import { AdminProvider } from "@/lib/admin-store";
 import { roleFor } from "@/lib/roles";
 import { TAB_BAR_SPACE } from "@/components/TabBar";
@@ -16,10 +16,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const role = await roleFor(session.user.email);
   if (!role) redirect("/not-allowed");
 
-  const [orders, products, posts] = await Promise.all([listOrders(), listProducts(), listPosts()]);
+  const [orders, products, collections, posts] = await Promise.all([listOrders(), listProducts(), listCollections(), listPosts()]);
 
   return (
-    <AdminProvider initial={{ orders, products, posts }}>
+    <AdminProvider initial={{ orders, products, collections, posts }}>
       <div className="flex min-h-screen flex-col bg-ice text-ink md:flex-row">
         <AdminSidebar role={role} />
         <main className={`min-w-0 flex-1 px-4 pt-5 sm:px-[clamp(20px,3vw,40px)] sm:pt-[clamp(20px,3vw,40px)] md:pb-[clamp(20px,3vw,40px)] ${TAB_BAR_SPACE}`}>

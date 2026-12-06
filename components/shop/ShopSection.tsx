@@ -6,16 +6,19 @@ import { useState } from "react";
 import { Mascot } from "@/components/art";
 import { ProductPhoto, ProductThumb } from "@/components/ProductPhoto";
 import { useCart } from "@/lib/cart";
-import { formatPeso, type Product } from "@/lib/data";
+import { type Collection, formatPeso, groupByCollection, type Product } from "@/lib/data";
 
 const FEATURES = ["Adjustable cord, fits most wrists", "NFC tag, no battery to charge", "Edit what it shows any time"];
 
-export function ShopSection({ products }: { products: Product[] }) {
+export function ShopSection({ products, collections }: { products: Product[]; collections: Collection[] }) {
   const { cart, add, remove } = useCart();
   const [selId, setSelId] = useState(products[0]?.id ?? "");
   const [qty, setQty] = useState(1);
 
   const sel = products.find((p) => p.id === selId) ?? products[0];
+  const groups = groupByCollection(collections, products);
+  // The selected listing's collection: its name labels the panel and its colors are the swatches.
+  const selGroup = groups.find((g) => g.products.some((p) => p.id === sel?.id)) ?? groups[0];
   const lines = products.filter((p) => (cart[p.id] ?? 0) > 0);
   const subtotal = lines.reduce((a, p) => a + p.price * cart[p.id], 0);
   const lineCount = lines.reduce((a, p) => a + cart[p.id], 0);
@@ -61,14 +64,19 @@ export function ShopSection({ products }: { products: Product[] }) {
 
           <div className="flex min-w-0 flex-[1_1_min(380px,100%)] flex-col gap-[22px] rounded-[32px] bg-navy sm:rounded-[40px] p-[clamp(24px,3.4vw,44px)] text-white">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.06em] text-sky-2">Signature Collection · Original edition</p>
+              {selGroup && (
+                <p className="text-sm font-semibold uppercase tracking-[0.06em] text-sky-2">
+                  {selGroup.collection.name}
+                  {selGroup.collection.subtitle ? ` · ${selGroup.collection.subtitle}` : ""}
+                </p>
+              )}
               <h3 key={sel.id} className="pop mt-2 font-display text-[44px] font-extrabold sm:text-[54px] leading-none tracking-[-0.03em]">{sel.name}</h3>
               <p className="mt-2 text-[26px] font-bold sm:mt-2.5 sm:text-[30px]">{formatPeso(sel.price)}</p>
             </div>
             <div>
               <p className="mb-3 text-[15px] font-semibold">Color: {sel.name}</p>
               <div role="radiogroup" aria-label="Bracelet color" className="flex flex-wrap gap-3">
-                {products.map((p) => (
+                {(selGroup?.products ?? products).map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -122,41 +130,45 @@ export function ShopSection({ products }: { products: Product[] }) {
 
       <section className="mx-auto flex max-w-[1240px] flex-wrap items-start gap-8 px-5 pb-20 pt-10 sm:px-6 sm:pb-24 sm:pt-12">
         <div className="min-w-0 flex-[999_1_min(600px,100%)]">
-          <h3 className="text-center font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] sm:text-[40px]">The Signature Collection</h3>
-          <p className="mt-1.5 text-center font-semibold text-navy">The original edition</p>
-          {/* Horizontal row: card widths leave the next card partly visible so it's clear the row scrolls.
-              On phones it bleeds to the screen edge; py-4 keeps card shadows and hover lift from being clipped. */}
-          <div
-            role="list"
-            aria-label="Signature Collection colors"
-            className="reveal -mx-5 mt-4 flex snap-x snap-mandatory scroll-px-5 gap-[22px] overflow-x-auto overscroll-x-contain px-5 py-4 [scrollbar-width:none] sm:mx-0 sm:scroll-px-0 sm:px-0 sm:[scrollbar-width:thin]"
-          >
-            {products.map((p) => (
-              <div key={p.id} role="listitem" className={`lift flex w-[72%] flex-none snap-start flex-col items-center gap-2.5 overflow-hidden rounded-[26px] bg-white pb-5 shadow-[0_10px_30px_rgba(0,64,160,0.06)] sm:w-[42%] sm:rounded-[30px] sm:pb-[22px] lg:w-[30%] ${p.image ? "" : "wiggle-host pt-5 sm:pt-[22px]"}`}>
-                <button type="button" onClick={() => setSelId(p.id)} aria-label={`View ${p.name}`} className="w-full">
-                  {p.image ? (
-                    <ProductPhoto product={p} decorative rounded="" sizes="(max-width: 640px) 72vw, 300px" />
-                  ) : (
-                    <ProductPhoto product={p} decorative className="mx-auto max-w-[180px]" />
-                  )}
-                </button>
-                <div className="mt-1 text-xl font-bold text-[#111]">{p.name}</div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-11 items-center rounded-xl bg-sky-2 px-4 font-bold text-navy">{formatPeso(p.price)}</span>
-                  <button
-                    type="button"
-                    disabled={room(p) === 0}
-                    onClick={() => add(p.id, 1)}
-                    aria-label={p.stock === 0 ? `${p.name} is sold out` : `Add ${p.name} to cart`}
-                    className="bubbly h-11 w-11 rounded-xl bg-navy text-2xl font-semibold text-white disabled:opacity-40"
-                  >
-                    +
-                  </button>
-                </div>
-                {p.stock === 0 && <span className="text-[13px] font-semibold text-crimson">Sold out</span>}
+          {groups.map(({ collection, products: items }, gi) => (
+            <div key={collection.id} className={gi > 0 ? "mt-12" : ""}>
+              <h3 className="text-center font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] sm:text-[40px]">{collection.name}</h3>
+              {collection.subtitle && <p className="mt-1.5 text-center font-semibold text-navy">{collection.subtitle}</p>}
+              {/* Horizontal row: card widths leave the next card partly visible so it's clear the row scrolls.
+                  On phones it bleeds to the screen edge; py-4 keeps card shadows and hover lift from being clipped. */}
+              <div
+                role="list"
+                aria-label={`${collection.name} colors`}
+                className="reveal -mx-5 mt-4 flex snap-x snap-mandatory scroll-px-5 gap-[22px] overflow-x-auto overscroll-x-contain px-5 py-4 [scrollbar-width:none] sm:mx-0 sm:scroll-px-0 sm:px-0 sm:[scrollbar-width:thin]"
+              >
+                {items.map((p) => (
+                  <div key={p.id} role="listitem" className={`lift flex w-[72%] flex-none snap-start flex-col items-center gap-2.5 overflow-hidden rounded-[26px] bg-white pb-5 shadow-[0_10px_30px_rgba(0,64,160,0.06)] sm:w-[42%] sm:rounded-[30px] sm:pb-[22px] lg:w-[30%] ${p.image ? "" : "wiggle-host pt-5 sm:pt-[22px]"}`}>
+                    <button type="button" onClick={() => setSelId(p.id)} aria-label={`View ${p.name}`} className="w-full">
+                      {p.image ? (
+                        <ProductPhoto product={p} decorative rounded="" sizes="(max-width: 640px) 72vw, 300px" />
+                      ) : (
+                        <ProductPhoto product={p} decorative className="mx-auto max-w-[180px]" />
+                      )}
+                    </button>
+                    <div className="mt-1 text-xl font-bold text-[#111]">{p.name}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-11 items-center rounded-xl bg-sky-2 px-4 font-bold text-navy">{formatPeso(p.price)}</span>
+                      <button
+                        type="button"
+                        disabled={room(p) === 0}
+                        onClick={() => add(p.id, 1)}
+                        aria-label={p.stock === 0 ? `${p.name} is sold out` : `Add ${p.name} to cart`}
+                        className="bubbly h-11 w-11 rounded-xl bg-navy text-2xl font-semibold text-white disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                    {p.stock === 0 && <span className="text-[13px] font-semibold text-crimson">Sold out</span>}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
           <p className="mt-10 text-center text-[17px]">That&apos;s it… for now! :3</p>
         </div>
 

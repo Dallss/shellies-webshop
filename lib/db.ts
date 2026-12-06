@@ -1,5 +1,5 @@
 import "server-only";
-import type { Order, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
+import type { Collection, Order, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
 
 // Server-side access to Supabase over HTTPS (PostgREST + Storage) with the service role key.
 // The key bypasses row level security, so this module must never be imported by client code.
@@ -61,13 +61,50 @@ function postDate(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("en-US", { timeZone: MANILA, month: "short", day: "numeric" }) : "Not published";
 }
 
+// ---------- collections ----------
+
+export async function listCollections(): Promise<Collection[]> {
+  return rest<Collection[]>("collections?select=id,name,subtitle&order=sort.asc,created_at.asc");
+}
+
+export async function createCollection(c: { name: string; subtitle: string }): Promise<Collection> {
+  const id = `${c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection"}-${Date.now().toString(36)}`;
+  const [last] = await rest<{ sort: number }[]>("collections?select=sort&order=sort.desc&limit=1");
+  const [row] = await rest<Collection[]>("collections?select=id,name,subtitle", {
+    method: "POST",
+    prefer: "return=representation",
+    body: JSON.stringify({ id, name: c.name, subtitle: c.subtitle, sort: (last?.sort ?? 0) + 1 }),
+  });
+  return row;
+}
+
+export async function updateCollection(id: string, patch: { name?: string; subtitle?: string }): Promise<Collection> {
+  const [row] = await rest<Collection[]>(`collections?id=eq.${encodeURIComponent(id)}&select=id,name,subtitle`, {
+    method: "PATCH",
+    prefer: "return=representation",
+    body: JSON.stringify(patch),
+  });
+  if (!row) throw new DbError("Collection not found");
+  return row;
+}
+
+/** Deletes an empty collection. The database refuses if it still has listings. */
+export async function deleteCollection(id: string) {
+  await rest(`collections?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 // ---------- products ----------
 
-type ProductRow = Product & { sort: number };
+type ProductRow = Omit<Product, "collectionId"> & { collection_id: string | null; sort: number };
 
-const toProduct = ({ id, name, hex, tint, price, stock, shown, description, image }: ProductRow): Product => ({
-  id, name, hex, tint, price, stock, shown, description, image,
+const toProduct = ({ id, collection_id, name, hex, tint, price, stock, shown, description, image }: ProductRow): Product => ({
+  id, collectionId: collection_id ?? "", name, hex, tint, price, stock, shown, description, image,
 });
+
+/** Product fields as database columns (collectionId -> collection_id). */
+function toRow<T extends Partial<Product>>({ collectionId, ...rest }: T) {
+  return collectionId === undefined ? rest : { ...rest, collection_id: collectionId };
+}
 
 export async function listProducts(opts: { onlyShown?: boolean } = {}) {
   const filter = opts.onlyShown ? "&shown=eq.true" : "";
@@ -81,7 +118,7 @@ export async function createProduct(p: Omit<Product, "id">) {
   const [row] = await rest<ProductRow[]>("products", {
     method: "POST",
     prefer: "return=representation",
-    body: JSON.stringify({ ...p, id, sort: (last?.sort ?? 0) + 1 }),
+    body: JSON.stringify({ ...toRow(p), id, sort: (last?.sort ?? 0) + 1 }),
   });
   return toProduct(row);
 }
@@ -90,7 +127,7 @@ export async function updateProduct(id: string, patch: Partial<Omit<Product, "id
   const [row] = await rest<ProductRow[]>(`products?id=eq.${encodeURIComponent(id)}`, {
     method: "PATCH",
     prefer: "return=representation",
-    body: JSON.stringify(patch),
+    body: JSON.stringify(toRow(patch)),
   });
   if (!row) throw new DbError("Listing not found");
   return toProduct(row);

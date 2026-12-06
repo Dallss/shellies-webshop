@@ -31,8 +31,8 @@ try {
     console.log(`db:migrate: seeded staff with ${legacy.length} account(s) from ADMIN_EMAILS.`);
   }
 
-  const [c] = await sql`select (select count(*) from products)::int as products, (select count(*) from posts)::int as posts, (select count(*) from orders)::int as orders, (select count(*) from staff)::int as staff`;
-  console.log(`db:migrate: schema applied. products=${c.products} posts=${c.posts} orders=${c.orders} staff=${c.staff}`);
+  const [c] = await sql`select (select count(*) from products)::int as products, (select count(*) from posts)::int as posts, (select count(*) from orders)::int as orders, (select count(*) from staff)::int as staff, (select count(*) from collections)::int as collections, (select count(*) from products where collection_id is null)::int as unfiled`;
+  console.log(`db:migrate: schema applied. products=${c.products} posts=${c.posts} orders=${c.orders} staff=${c.staff} collections=${c.collections} products_without_collection=${c.unfiled}`);
 } finally {
   await sql.end({ timeout: 5 });
 }

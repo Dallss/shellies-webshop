@@ -1,7 +1,16 @@
 // Shop types shared by the server (lib/db.ts) and the pages. The data itself lives in Supabase.
 
+/** A group of listings in the shop, e.g. "Signature Collection" · "The original edition". */
+export type Collection = {
+  id: string;
+  name: string;
+  subtitle: string;
+};
+
 export type Product = {
   id: string;
+  /** The collection it's listed under. */
+  collectionId: string;
   name: string;
   hex: string;
   tint: string;
@@ -12,6 +21,18 @@ export type Product = {
   /** Photo of the listing: a public Supabase Storage URL, a file in /public, or null. */
   image?: string | null;
 };
+
+/** Collections in order, each with its listings, skipping collections that have none. */
+export function groupByCollection(collections: Collection[], products: Product[]) {
+  const known = new Set(collections.map((c) => c.id));
+  return collections
+    .map((c, i) => ({
+      collection: c,
+      // A listing whose collection is missing (shouldn't happen) shows under the first one.
+      products: products.filter((p) => p.collectionId === c.id || (i === 0 && !known.has(p.collectionId))),
+    }))
+    .filter((g) => g.products.length > 0);
+}
 
 export function formatPeso(n: number) {
   return "₱" + n.toLocaleString("en-PH");

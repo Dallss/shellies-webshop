@@ -44,7 +44,7 @@ export async function refreshOrdersAction() {
 
 // ---------- listings ----------
 
-type ProductPatch = Partial<Pick<Product, "name" | "hex" | "tint" | "price" | "stock" | "shown" | "description">>;
+type ProductPatch = Partial<Pick<Product, "collectionId" | "name" | "hex" | "tint" | "price" | "stock" | "shown" | "description">>;
 
 function cleanPatch(patch: ProductPatch): ProductPatch {
   const out: ProductPatch = {};
@@ -55,19 +55,27 @@ function cleanPatch(patch: ProductPatch): ProductPatch {
   if (patch.stock !== undefined) out.stock = Math.max(0, Math.min(1_000_000, Math.round(Number(patch.stock) || 0)));
   if (patch.shown !== undefined) out.shown = !!patch.shown;
   if (patch.description !== undefined) out.description = String(patch.description).slice(0, 1000);
+  if (patch.collectionId !== undefined) out.collectionId = String(patch.collectionId);
   return out;
 }
 
-export async function createProductAction() {
+async function requireCollection(id: string) {
+  if (!(await db.listCollections()).some((c) => c.id === id)) throw new Error("That collection doesn't exist anymore. Reload the page.");
+}
+
+export async function createProductAction(collectionId: string) {
   await requireStaff();
-  const p = await db.createProduct({ name: "New Shellie", hex: "#C985DB", tint: "#F1E4F5", price: 149, stock: 0, shown: false, description: "", image: null });
+  await requireCollection(collectionId);
+  const p = await db.createProduct({ collectionId, name: "New Shellie", hex: "#C985DB", tint: "#F1E4F5", price: 149, stock: 0, shown: false, description: "", image: null });
   refreshShop();
   return p;
 }
 
 export async function updateProductAction(id: string, patch: ProductPatch) {
   await requireStaff();
-  const p = await db.updateProduct(id, cleanPatch(patch));
+  const clean = cleanPatch(patch);
+  if (clean.collectionId !== undefined) await requireCollection(clean.collectionId);
+  const p = await db.updateProduct(id, clean);
   refreshShop();
   return p;
 }
@@ -104,6 +112,42 @@ export async function removeProductPhotoAction(id: string) {
   await db.removeProductPhoto(before?.image);
   refreshShop();
   return p;
+}
+
+// ---------- collections ----------
+
+function cleanCollection(c: { name?: string; subtitle?: string }) {
+  const out: { name?: string; subtitle?: string } = {};
+  if (c.name !== undefined) out.name = String(c.name).trim().slice(0, 60);
+  if (c.subtitle !== undefined) out.subtitle = String(c.subtitle).trim().slice(0, 80);
+  return out;
+}
+
+export async function createCollectionAction(input: { name: string; subtitle: string }) {
+  await requireStaff();
+  const c = cleanCollection(input);
+  if (!c.name) throw new Error("Give the collection a name.");
+  const created = await db.createCollection({ name: c.name, subtitle: c.subtitle ?? "" });
+  refreshShop();
+  return created;
+}
+
+export async function updateCollectionAction(id: string, patch: { name?: string; subtitle?: string }) {
+  await requireStaff();
+  const c = cleanCollection(patch);
+  if (c.name === "") throw new Error("A collection needs a name.");
+  const updated = await db.updateCollection(id, c);
+  refreshShop();
+  return updated;
+}
+
+export async function deleteCollectionAction(id: string) {
+  await requireStaff();
+  const [collections, products] = await Promise.all([db.listCollections(), db.listProducts()]);
+  if (collections.length <= 1) throw new Error("The shop needs at least one collection.");
+  if (products.some((p) => p.collectionId === id)) throw new Error("Move or remove this collection's listings first.");
+  await db.deleteCollection(id);
+  refreshShop();
 }
 
 // ---------- homepage ----------

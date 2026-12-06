@@ -177,7 +177,8 @@ export function ShopSection({ products, collections }: { products: Product[]; co
           <p className="mt-10 text-center text-[17px]">That&apos;s it… for now! :3</p>
         </div>
 
-        <aside id="cart" aria-label="Cart" className="reveal flex min-w-0 flex-[1_1_min(320px,100%)] scroll-mt-6 flex-col gap-4 rounded-[28px] bg-white p-5 sm:rounded-[32px] sm:p-7">
+        {/* On wide screens the cart sits beside the collections and stays in view while scrolling them. */}
+        <aside id="cart" aria-label="Cart" className="reveal flex min-w-0 flex-[1_1_min(320px,100%)] scroll-mt-6 flex-col gap-4 rounded-[28px] bg-white p-5 sm:rounded-[32px] sm:p-7 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
           <h3 className="font-display text-[32px] font-extrabold tracking-[-0.02em]">Your cart</h3>
           {lines.length === 0 && (
             <div className="pop rounded-[20px] bg-mist p-6 text-center text-ink">

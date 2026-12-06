@@ -52,6 +52,23 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
+/** A small on/off switch that fits in a header bar. */
+function MiniSwitch({ checked, onChange, label, disabled }: { checked: boolean; onChange: () => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={`relative h-5 w-9 flex-none rounded-full transition-colors disabled:opacity-60 ${checked ? "bg-navy" : "bg-[#C5CFDE]"}`}
+    >
+      <span aria-hidden className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-[left] duration-200 ${checked ? "left-[18px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
 export default function ListingsPage() {
   const { products, setProducts, collections, setCollections } = useAdmin();
   const [selId, setSelId] = useState<string | null>(null);
@@ -136,9 +153,15 @@ export default function ListingsPage() {
     requestAnimationFrame(() => document.getElementById(`collection-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
 
-  function saveCollection(id: string, change: { name?: string; subtitle?: string }) {
+  function saveCollection(id: string, change: { name?: string; subtitle?: string; shown?: boolean }) {
     setCollections((cs) => cs.map((c) => (c.id === id ? { ...c, ...change } : c)));
-    updateCollectionAction(id, change).catch((e: Error) => setNotice(e.message && !e.message.includes("digest") ? e.message : "Couldn't save the collection. Try again."));
+    updateCollectionAction(id, change)
+      .then(() => {
+        if (change.shown === undefined) return;
+        const c = collections.find((x) => x.id === id);
+        setNotice(change.shown ? `${c?.name ?? "The collection"} is back in the shop.` : `${c?.name ?? "The collection"} is hidden from the shop. Its listings can't be bought until you show it again.`);
+      })
+      .catch((e: Error) => setNotice(e.message && !e.message.includes("digest") ? e.message : "Couldn't save the collection. Try again."));
   }
 
   async function removeCollection(c: Collection) {
@@ -215,7 +238,7 @@ export default function ListingsPage() {
             const items = products.filter((p) => p.collectionId === c.id);
             const open = !collapsed.has(c.id);
             return (
-              <section key={c.id} id={`collection-${c.id}`} aria-label={c.name} className="overflow-hidden rounded-lg border border-[#DCE2EC] bg-white">
+              <section key={c.id} id={`collection-${c.id}`} aria-label={c.name} className={`overflow-hidden rounded-lg border bg-white ${c.shown ? "border-[#DCE2EC]" : "border-dashed border-[#C5CFDE]"}`}>
                 <CollectionHeader
                   collection={c}
                   count={items.length}
@@ -231,7 +254,7 @@ export default function ListingsPage() {
                   (items.length === 0 ? (
                     <p className="px-4 py-6 text-center text-sm text-[#5B6578]">No Shellies in this collection yet.</p>
                   ) : (
-                    grid(items)
+                    <div className={c.shown ? "" : "opacity-55"}>{grid(items)}</div>
                   ))}
               </section>
             );
@@ -427,7 +450,7 @@ function CollectionHeader({
   busy: boolean;
   canDelete: boolean;
   onToggle: () => void;
-  onSave: (change: { name?: string; subtitle?: string }) => void;
+  onSave: (change: { name?: string; subtitle?: string; shown?: boolean }) => void;
   onAdd: () => void;
   onDelete: () => void;
 }) {
@@ -471,6 +494,10 @@ function CollectionHeader({
       </div>
       <div className="ml-auto flex items-center gap-1.5">
         <span className="px-1 text-[13px] tabular-nums text-[#8A93A5]">{count === 1 ? "1 Shellie" : `${count} Shellies`}</span>
+        <label className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium text-[#3A4456]">
+          <MiniSwitch checked={collection.shown} disabled={busy} label={`Show ${collection.name} in the shop`} onChange={() => onSave({ shown: !collection.shown })} />
+          <span aria-hidden className={collection.shown ? "" : "text-[#A11410]"}>{collection.shown ? "In shop" : "Hidden"}</span>
+        </label>
         <button type="button" disabled={busy} onClick={onAdd} className={ui.small}>
           + Add here
         </button>

@@ -64,13 +64,13 @@ function postDate(iso: string | null) {
 // ---------- collections ----------
 
 export async function listCollections(): Promise<Collection[]> {
-  return rest<Collection[]>("collections?select=id,name,subtitle&order=sort.asc,created_at.asc");
+  return rest<Collection[]>("collections?select=id,name,subtitle,shown&order=sort.asc,created_at.asc");
 }
 
 export async function createCollection(c: { name: string; subtitle: string }): Promise<Collection> {
   const id = `${c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection"}-${Date.now().toString(36)}`;
   const [last] = await rest<{ sort: number }[]>("collections?select=sort&order=sort.desc&limit=1");
-  const [row] = await rest<Collection[]>("collections?select=id,name,subtitle", {
+  const [row] = await rest<Collection[]>("collections?select=id,name,subtitle,shown", {
     method: "POST",
     prefer: "return=representation",
     body: JSON.stringify({ id, name: c.name, subtitle: c.subtitle, sort: (last?.sort ?? 0) + 1 }),
@@ -78,8 +78,8 @@ export async function createCollection(c: { name: string; subtitle: string }): P
   return row;
 }
 
-export async function updateCollection(id: string, patch: { name?: string; subtitle?: string }): Promise<Collection> {
-  const [row] = await rest<Collection[]>(`collections?id=eq.${encodeURIComponent(id)}&select=id,name,subtitle`, {
+export async function updateCollection(id: string, patch: { name?: string; subtitle?: string; shown?: boolean }): Promise<Collection> {
+  const [row] = await rest<Collection[]>(`collections?id=eq.${encodeURIComponent(id)}&select=id,name,subtitle,shown`, {
     method: "PATCH",
     prefer: "return=representation",
     body: JSON.stringify(patch),
@@ -127,10 +127,18 @@ function toRow<T extends Partial<Product>>({ collectionId, ...rest }: T) {
   return collectionId === undefined ? rest : { ...rest, collection_id: collectionId || null };
 }
 
+/** All listings, or with onlyShown just what shoppers can see and buy: switched on, and not in a
+ *  collection that's hidden from the shop. */
 export async function listProducts(opts: { onlyShown?: boolean } = {}) {
-  const filter = opts.onlyShown ? "&shown=eq.true" : "";
-  const rows = await rest<ProductRow[]>(`products?select=*${filter}&order=sort.asc,created_at.asc`);
-  return rows.map(toProduct);
+  if (!opts.onlyShown) {
+    return (await rest<ProductRow[]>("products?select=*&order=sort.asc,created_at.asc")).map(toProduct);
+  }
+  const [rows, hidden] = await Promise.all([
+    rest<ProductRow[]>("products?select=*&shown=eq.true&order=sort.asc,created_at.asc"),
+    rest<{ id: string }[]>("collections?select=id&shown=eq.false"),
+  ]);
+  const hiddenIds = new Set(hidden.map((c) => c.id));
+  return rows.filter((r) => !r.collection_id || !hiddenIds.has(r.collection_id)).map(toProduct);
 }
 
 export async function createProduct(p: Omit<Product, "id">) {

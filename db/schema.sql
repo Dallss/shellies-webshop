@@ -33,6 +33,10 @@ insert into collections (id, name, subtitle, sort)
 select 'signature', 'Signature Collection', 'The original edition', 1
 where not exists (select 1 from collections);
 
+-- Hide a whole collection from the shop without touching its listings' own Show switches.
+-- Existing collections stay visible (default true).
+alter table collections add column if not exists shown boolean not null default true;
+
 -- A collection can't be deleted while it still has listings (on delete restrict).
 alter table products add column if not exists collection_id text references collections (id) on delete restrict;
 
@@ -186,6 +190,8 @@ begin
 
     update products set stock = stock - qty
      where id = it->>'productId' and shown and stock >= qty
+       -- and not in a collection that's hidden from the shop
+       and (collection_id is null or exists (select 1 from collections c where c.id = products.collection_id and c.shown))
     returning * into p;
     if not found then
       raise exception 'OUT_OF_STOCK:%', it->>'productId';

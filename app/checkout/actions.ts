@@ -50,8 +50,9 @@ export async function placeOrderAction(input: CheckoutInput): Promise<CheckoutRe
   } catch (e) {
     const m = e instanceof DbError ? /OUT_OF_STOCK:(\S+)/.exec(e.message) : null;
     if (m) {
-      const p = (await listProducts()).find((x) => x.id === m[1]);
-      if (!p || !p.shown) return { ok: false, error: "One of the Shellies in your cart isn't available anymore. Remove it and try again." };
+      // Only what shoppers can still buy: a hidden listing or hidden collection counts as unavailable.
+      const p = (await listProducts({ onlyShown: true })).find((x) => x.id === m[1]);
+      if (!p) return { ok: false, error: "One of the Shellies in your cart isn't available anymore. Remove it and try again." };
       return {
         ok: false,
         error: p.stock === 0 ? `Sorry, ${p.name} just sold out. Remove it from your cart to continue.` : `Only ${p.stock} ${p.name} left. Lower the quantity and try again.`,

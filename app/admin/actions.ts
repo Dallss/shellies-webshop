@@ -140,8 +140,9 @@ export async function deleteCordColorAction(id: string) {
 
 // ---------- collections ----------
 
-function cleanCollection(c: { name?: string; subtitle?: string }) {
-  const out: { name?: string; subtitle?: string } = {};
+function cleanCollection(c: { name?: string; subtitle?: string; shown?: boolean }) {
+  const out: { name?: string; subtitle?: string; shown?: boolean } = {};
+  if (c.shown !== undefined) out.shown = !!c.shown;
   if (c.name !== undefined) out.name = String(c.name).trim().slice(0, 60);
   if (c.subtitle !== undefined) out.subtitle = String(c.subtitle).trim().slice(0, 80);
   return out;
@@ -156,7 +157,7 @@ export async function createCollectionAction(input: { name: string; subtitle: st
   return created;
 }
 
-export async function updateCollectionAction(id: string, patch: { name?: string; subtitle?: string }) {
+export async function updateCollectionAction(id: string, patch: { name?: string; subtitle?: string; shown?: boolean }) {
   await requireStaff();
   const c = cleanCollection(patch);
   if (c.name === "") throw new Error("A collection needs a name.");

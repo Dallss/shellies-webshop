@@ -5,6 +5,8 @@ export type Collection = {
   id: string;
   name: string;
   subtitle: string;
+  /** False hides the whole collection from the shop (its listings can't be bought). */
+  shown: boolean;
 };
 
 /** A swatch in the admin's cord color palette. Listings store their own hex, not a reference. */

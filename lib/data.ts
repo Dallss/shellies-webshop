@@ -61,8 +61,25 @@ export type Order = {
   status: OrderStatus;
   /** Display time in Manila, e.g. "Nov 18, 9:14 AM". */
   placed: string;
+  /** When it was placed (ISO time). */
+  placedAt: string;
   note: string;
 };
+
+/** One recorded change to an order (see order_events in db/schema.sql). */
+export type OrderEvent = {
+  id: number;
+  /** ISO time. */
+  at: string;
+  /** Email of the admin or staff member who made the change; "" if unknown. */
+  by: string;
+  kind: "status";
+  from: OrderStatus | null;
+  to: OrderStatus | null;
+};
+
+/** Order history is recorded from this moment on; earlier changes weren't kept. */
+export const ORDER_HISTORY_SINCE = "2026-12-06T00:00:00+08:00";
 
 // ---------- Posts ----------
 

@@ -1,5 +1,5 @@
 import "server-only";
-import type { Collection, Order, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
+import type { Collection, Order, OrderEvent, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
 
 // Server-side access to Supabase over HTTPS (PostgREST + Storage) with the service role key.
 // The key bypasses row level security, so this module must never be imported by client code.
@@ -220,9 +220,9 @@ export async function removeProductPhoto(url: string | null | undefined) {
 
 // ---------- orders ----------
 
-type OrderRow = Omit<Order, "email" | "placed"> & { user_email: string; created_at: string };
+type OrderRow = Omit<Order, "email" | "placed" | "placedAt"> & { user_email: string; created_at: string };
 
-const toOrder = ({ user_email, created_at, ...o }: OrderRow): Order => ({ ...o, email: user_email, placed: placedLabel(created_at) });
+const toOrder = ({ user_email, created_at, ...o }: OrderRow): Order => ({ ...o, email: user_email, placed: placedLabel(created_at), placedAt: created_at });
 
 export async function listOrders() {
   return (await rest<OrderRow[]>("orders?select=*&order=created_at.desc")).map(toOrder);
@@ -241,14 +241,23 @@ export async function lastShippingFor(email: string) {
   return row ?? null;
 }
 
-/** Changes an order's status in the database. Cancelling puts its items back in stock. */
-export async function setOrderStatus(id: string, status: OrderStatus) {
-  const [row] = await rest<OrderRow[]>("rpc/set_order_status", {
+/** Changes an order's status and records who did it in the order's history.
+ *  Cancelling puts its items back in stock. */
+export async function setOrderStatus(id: string, status: OrderStatus, by: string) {
+  const [row] = await rest<OrderRow[]>("rpc/change_order_status", {
     method: "POST",
-    body: JSON.stringify({ p_id: id, p_status: status }),
+    body: JSON.stringify({ p_id: id, p_status: status, p_by: by }),
   });
   if (!row) throw new DbError("Order not found");
   return toOrder(row);
+}
+
+/** An order's recorded changes, oldest first. */
+export async function listOrderEvents(orderId: string): Promise<OrderEvent[]> {
+  const rows = await rest<{ id: number; at: string; by_email: string; kind: "status"; from_status: OrderStatus | null; to_status: OrderStatus | null }[]>(
+    `order_events?select=id,at,by_email,kind,from_status,to_status&order_id=eq.${encodeURIComponent(orderId)}&order=at.asc,id.asc`,
+  );
+  return rows.map((r) => ({ id: r.id, at: r.at, by: r.by_email, kind: r.kind, from: r.from_status, to: r.to_status }));
 }
 
 export type NewOrder = {

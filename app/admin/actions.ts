@@ -32,9 +32,14 @@ function refreshShop() {
 const STATUSES: OrderStatus[] = [...ORDER_STEPS, "cancelled"];
 
 export async function setOrderStatusAction(id: string, status: OrderStatus) {
-  await requireStaff();
+  const me = await requireStaff();
   if (!STATUSES.includes(status)) throw new Error("Unknown status");
-  return db.setOrderStatus(id, status);
+  return db.setOrderStatus(id, status, me.email);
+}
+
+export async function orderHistoryAction(id: string) {
+  await requireStaff();
+  return db.listOrderEvents(String(id));
 }
 
 export async function refreshOrdersAction() {

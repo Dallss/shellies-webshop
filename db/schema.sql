@@ -58,6 +58,21 @@ create table if not exists orders (
 create index if not exists orders_user_email_idx on orders (user_email, created_at desc);
 create index if not exists orders_created_idx on orders (created_at desc);
 
+-- Order history: one row per change to an order, written in the same transaction as the change
+-- (see change_order_status). Rows are only ever added. Tracking started Dec 6, 2026; changes
+-- before that weren't recorded. "Placed" isn't stored here: it's orders.created_at.
+create table if not exists order_events (
+  id          bigint generated always as identity primary key,
+  order_id    text not null references orders (id) on delete cascade,
+  at          timestamptz not null default now(),
+  by_email    text not null default '',
+  kind        text not null check (kind in ('status')),
+  from_status text,
+  to_status   text,
+  details     jsonb not null default '{}'::jsonb
+);
+create index if not exists order_events_order_idx on order_events (order_id, at);
+
 create table if not exists posts (
   id           text primary key default ('p-' || substr(md5(random()::text), 1, 10)),
   title        text not null default '',
@@ -81,6 +96,7 @@ alter table orders   enable row level security;
 alter table posts    enable row level security;
 alter table staff    enable row level security;
 alter table collections enable row level security;
+alter table order_events enable row level security;
 
 -- Seed: the six listings already in the shop, and the existing posts. Only inserted if missing.
 insert into products (id, name, hex, tint, price, stock, shown, description, sort) values
@@ -164,9 +180,10 @@ $$;
 revoke all on function place_order(text, text, text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function place_order(text, text, text, text, text, text, text, jsonb) to service_role;
 
--- Changes an order's status. Cancelling puts the order's items back in stock (for listings that
--- still exist) in the same transaction, so stock can't drift. Cancelled orders are closed.
-create or replace function set_order_status(p_id text, p_status text) returns setof orders
+-- Changes an order's status and records it in order_events (p_by: who did it). Cancelling puts the
+-- order's items back in stock (for listings that still exist) in the same transaction, so stock
+-- can't drift. Cancelled orders are closed.
+create or replace function change_order_status(p_id text, p_status text, p_by text) returns setof orders
 language plpgsql
 as $$
 declare
@@ -188,10 +205,23 @@ begin
       end loop;
     end if;
     update orders set status = p_status where id = p_id;
+    insert into order_events (order_id, by_email, kind, from_status, to_status)
+    values (p_id, lower(coalesce(p_by, '')), 'status', o.status, p_status);
   end if;
 
   return query select * from orders where id = p_id;
 end;
+$$;
+
+revoke all on function change_order_status(text, text, text) from public, anon, authenticated;
+grant execute on function change_order_status(text, text, text) to service_role;
+
+-- The older two-argument version, kept so a deployment that's still running the previous code keeps
+-- working (and its changes are still recorded, just without who made them).
+create or replace function set_order_status(p_id text, p_status text) returns setof orders
+language sql
+as $$
+  select * from change_order_status(p_id, p_status, '');
 $$;
 
 revoke all on function set_order_status(text, text) from public, anon, authenticated;

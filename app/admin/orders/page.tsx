@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { revealIfOffscreen } from "@/components/admin/ui";
 import { useAdmin } from "@/lib/admin-store";
-import { refreshOrdersAction, setOrderStatusAction } from "../actions";
-import { ORDER_STEPS, type Order, type OrderStatus, formatPeso } from "@/lib/data";
+import { orderHistoryAction, refreshOrdersAction, setOrderStatusAction } from "../actions";
+import { ORDER_HISTORY_SINCE, ORDER_STEPS, type Order, type OrderEvent, type OrderStatus, formatPeso } from "@/lib/data";
 
 // A plain, table-first view for running the shop: scan, filter, act.
 
@@ -351,6 +351,8 @@ export default function OrdersPage() {
               </div>
             )}
 
+            <OrderHistory key={order.id} order={order} />
+
             <div className="flex flex-wrap gap-2 px-5 py-4">
               {NEXT_ACTION[order.status] && (
                 <button
@@ -380,5 +382,65 @@ export default function OrdersPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function when(iso: string) {
+  return new Date(iso).toLocaleString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** Everything that happened to an order, newest first, ending with when it was placed. */
+function OrderHistory({ order }: { order: Order }) {
+  const [events, setEvents] = useState<OrderEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // Reload whenever the status changes, so a change made here shows up right away.
+  useEffect(() => {
+    let live = true;
+    orderHistoryAction(order.id)
+      .then((ev) => live && (setEvents(ev), setFailed(false)))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [order.id, order.status]);
+
+  const untracked = new Date(order.placedAt) < new Date(ORDER_HISTORY_SINCE);
+
+  return (
+    <section aria-label="History" className="border-b border-[#E8ECF2] px-5 py-4 text-sm">
+      <h3 className="text-xs font-medium uppercase tracking-[0.06em] text-[#5B6578]">History</h3>
+      {failed ? (
+        <p className="mt-2 text-[#A11410]">Couldn&apos;t load the history. Tap Refresh to try again.</p>
+      ) : events === null ? (
+        <p className="mt-2 text-[#8A93A5]">Loading…</p>
+      ) : (
+        <ol className="mt-2 flex flex-col">
+          {[...events].reverse().map((e) => (
+            <li key={e.id} className="relative border-l-2 border-[#DCE2EC] pb-3 pl-4 last:pb-1">
+              <span aria-hidden className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-navy" />
+              <p>
+                {e.from && <><StatusBadge status={e.from} /> <span aria-label="changed to">→</span> </>}
+                {e.to && <StatusBadge status={e.to} />}
+              </p>
+              <p className="mt-1 text-[13px] text-[#5B6578]">
+                {when(e.at)}
+                {e.by ? <> · <span className="break-all">{e.by}</span></> : null}
+              </p>
+            </li>
+          ))}
+          {untracked && (
+            <li className="relative border-l-2 border-dashed border-[#DCE2EC] pb-3 pl-4 text-[13px] text-[#8A93A5]">
+              Changes before {when(ORDER_HISTORY_SINCE).replace(/,? \d+:\d+.*$/, "")} weren&apos;t recorded.
+            </li>
+          )}
+          <li className="relative pl-4">
+            <span aria-hidden className="absolute -left-[3px] top-1.5 h-2 w-2 rounded-full bg-[#9AA0AC]" />
+            <p className="font-medium">Order placed</p>
+            <p className="mt-1 text-[13px] text-[#5B6578]">{when(order.placedAt)} · {order.email}</p>
+          </li>
+        </ol>
+      )}
+    </section>
   );
 }

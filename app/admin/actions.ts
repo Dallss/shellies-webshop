@@ -166,13 +166,12 @@ export async function updateCollectionAction(id: string, patch: { name?: string;
   return updated;
 }
 
+/** Deletes a collection; its listings move to No collection (see delete_collection in the schema). */
 export async function deleteCollectionAction(id: string) {
   await requireStaff();
-  const [collections, products] = await Promise.all([db.listCollections(), db.listProducts()]);
-  if (collections.length <= 1) throw new Error("The shop needs at least one collection.");
-  if (products.some((p) => p.collectionId === id)) throw new Error("Move or remove this collection's listings first.");
-  await db.deleteCollection(id);
+  const moved = await db.deleteCollection(String(id));
   refreshShop();
+  return moved;
 }
 
 // ---------- homepage ----------

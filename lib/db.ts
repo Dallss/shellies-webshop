@@ -88,9 +88,10 @@ export async function updateCollection(id: string, patch: { name?: string; subti
   return row;
 }
 
-/** Deletes an empty collection. The database refuses if it still has listings. */
+/** Deletes a collection. Its listings move to no collection (and are switched off if the
+ *  collection was hidden). Returns how many listings were moved. */
 export async function deleteCollection(id: string) {
-  await rest(`collections?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  return rest<number>("rpc/delete_collection", { method: "POST", body: JSON.stringify({ p_id: id }) });
 }
 
 // ---------- cord colors ----------

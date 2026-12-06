@@ -165,10 +165,16 @@ export default function ListingsPage() {
   }
 
   async function removeCollection(c: Collection) {
-    const ok = await run(async () => (await deleteCollectionAction(c.id), true), "Couldn't remove that collection. Try again.");
-    if (!ok) return;
+    const moved = await run(() => deleteCollectionAction(c.id), "Couldn't delete that collection. Try again.");
+    if (moved === undefined) return;
     setCollections((cs) => cs.filter((x) => x.id !== c.id));
-    setNotice(`${c.name} was removed.`);
+    // Mirror what the database did: its listings now have no collection, and are switched off if it was hidden.
+    setProducts((ps) => ps.map((p) => (p.collectionId === c.id ? { ...p, collectionId: null, shown: p.shown && c.shown } : p)));
+    setNotice(
+      moved > 0
+        ? `${c.name} was deleted. Its ${moved === 1 ? "Shellie" : `${moved} Shellies`} moved to No collection${c.shown ? "" : " and stay hidden from the shop"}.`
+        : `${c.name} was deleted.`,
+    );
   }
 
   const known = new Set(collections.map((c) => c.id));
@@ -244,7 +250,6 @@ export default function ListingsPage() {
                   count={items.length}
                   open={open}
                   busy={busy}
-                  canDelete={collections.length > 1 && items.length === 0}
                   onToggle={() => toggle(c.id)}
                   onSave={(change) => saveCollection(c.id, change)}
                   onAdd={() => addListing(c.id)}
@@ -438,7 +443,6 @@ function CollectionHeader({
   count,
   open,
   busy,
-  canDelete,
   onToggle,
   onSave,
   onAdd,
@@ -448,7 +452,6 @@ function CollectionHeader({
   count: number;
   open: boolean;
   busy: boolean;
-  canDelete: boolean;
   onToggle: () => void;
   onSave: (change: { name?: string; subtitle?: string; shown?: boolean }) => void;
   onAdd: () => void;
@@ -501,16 +504,18 @@ function CollectionHeader({
         <button type="button" disabled={busy} onClick={onAdd} className={ui.small}>
           + Add here
         </button>
-        {canDelete && (
-          <ConfirmButton
-            label="Remove"
-            question={`Remove the ${collection.name} collection?`}
-            confirmLabel="Remove collection"
-            className={ui.dangerSmall}
-            disabled={busy}
-            onConfirm={onDelete}
-          />
-        )}
+        <ConfirmButton
+          label="Delete"
+          question={
+            count > 0
+              ? `Delete ${collection.name}? Its ${count === 1 ? "Shellie moves" : `${count} Shellies move`} to No collection. No listings are deleted.`
+              : `Delete the ${collection.name} collection?`
+          }
+          confirmLabel="Delete collection"
+          className={ui.dangerSmall}
+          disabled={busy}
+          onConfirm={onDelete}
+        />
       </div>
     </div>
   );

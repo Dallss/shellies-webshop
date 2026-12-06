@@ -260,6 +260,30 @@ $$;
 revoke all on function set_order_status(text, text) from public, anon, authenticated;
 grant execute on function set_order_status(text, text) to service_role;
 
+-- Deletes a collection in one transaction. Its listings aren't deleted: they move to "no collection"
+-- (collection_id null). If the collection was hidden from the shop, they're also switched off, so
+-- deleting it doesn't suddenly put them in the shop. Returns how many listings were moved.
+create or replace function delete_collection(p_id text) returns integer
+language plpgsql
+as $$
+declare
+  c collections%rowtype;
+  n integer;
+begin
+  select * into c from collections where id = p_id for update;
+  if not found then
+    raise exception 'NOT_FOUND';
+  end if;
+  update products set collection_id = null, shown = shown and c.shown where collection_id = p_id;
+  get diagnostics n = row_count;
+  delete from collections where id = p_id;
+  return n;
+end;
+$$;
+
+revoke all on function delete_collection(text) from public, anon, authenticated;
+grant execute on function delete_collection(text) to service_role;
+
 -- Let Supabase's REST API see the new tables and function right away.
 notify pgrst, 'reload schema';
 

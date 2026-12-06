@@ -292,8 +292,20 @@ export default function ListingsPage() {
   );
 }
 
-/** Any cord color: the system color picker, plus a hex field for an exact value. */
-function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+/** A color: the system color picker, plus a hex field for an exact value. `children` sits beside them. */
+function ColorPicker({
+  id,
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+  children?: React.ReactNode;
+}) {
   const [text, setText] = useState(value.toUpperCase());
   const [lastValue, setLastValue] = useState(value);
   // Follow changes made elsewhere (e.g. tapping a swatch).
@@ -304,9 +316,9 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (hex: strin
   const valid = HEX.test(text);
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-sky p-3">
+    <div className="flex flex-wrap items-center gap-3">
       <label className="bubbly relative h-11 w-11 flex-none cursor-pointer overflow-hidden rounded-full border-4 border-white" style={{ background: value }}>
-        <span className="sr-only">Pick any color</span>
+        <span className="sr-only">Pick a color</span>
         <input
           type="color"
           value={HEX.test(value) ? value.toLowerCase() : "#000000"}
@@ -314,16 +326,15 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (hex: strin
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
       </label>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <label htmlFor="l-hex" className="text-sm font-bold">Any color</label>
+      <div className="flex min-w-0 flex-[1_1_140px] flex-col gap-1">
+        <label htmlFor={id} className="text-sm font-bold">{label}</label>
         <input
-          id="l-hex"
+          id={id}
           value={text}
           maxLength={7}
           spellCheck={false}
           autoComplete="off"
           aria-invalid={!valid}
-          aria-describedby="l-hex-hint"
           onChange={(e) => {
             let v = e.target.value.trim().toUpperCase();
             if (v && !v.startsWith("#")) v = "#" + v;
@@ -333,8 +344,8 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (hex: strin
           onBlur={() => !valid && setText(value.toUpperCase())}
           className={`${inputClass} h-11! w-full max-w-[160px] font-mono uppercase ${valid ? "" : "ring-2 ring-crimson"}`}
         />
-        <span id="l-hex-hint" className="text-[13px] text-muted">{valid ? "Tap the circle to pick, or type a hex code like #4F74C4." : "Use a hex code like #4F74C4."}</span>
       </div>
+      {children}
     </div>
   );
 }
@@ -409,33 +420,33 @@ function CollectionHeader({
   );
 }
 
-/** The cord color of a listing: the palette's swatches, any color via the picker, and managing
- *  the palette itself (save the picked color as a swatch, or remove swatches). */
+/** The cord color of a listing. Swatches come from the palette; the + circle adds a new one;
+ *  picking a palette swatch shows a Delete button next to the color editor. */
 function CordColorField({ value, onChange, onMessage }: { value: string; onChange: (hex: string) => void; onMessage: (msg: string) => void }) {
   const { cordColors, setCordColors } = useAdmin();
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState<CordColor | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newHex, setNewHex] = useState("#4F74C4");
   const [newName, setNewName] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const inPalette = cordColors.find((c) => same(c.hex, value));
-  const swatches: { id: string; name: string; hex: string; saved: boolean }[] = [
-    ...(inPalette || !HEX.test(value) ? [] : [{ id: "current", name: "Current color", hex: value, saved: false }]),
-    ...cordColors.map((c) => ({ ...c, saved: true })),
-  ];
+  const current = cordColors.find((c) => same(c.hex, value));
+  const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message && !e.message.includes("digest") ? e.message : fallback);
 
-  async function save() {
+  async function add() {
     const name = newName.trim();
-    if (!name) return onMessage("Give the color a name first, like \u201cOcean blue\u201d.");
+    if (!name) return onMessage("Give the new color a name, like \u201cOcean blue\u201d.");
     setBusy(true);
     try {
-      const c = await addCordColorAction({ name, hex: value });
+      const c = await addCordColorAction({ name, hex: newHex });
       setCordColors((cs) => [...cs, c]);
+      onChange(c.hex);
+      setAdding(false);
       setNewName("");
       onMessage(`${c.name} was added to your cord colors.`);
     } catch (e) {
-      onMessage(e instanceof Error && e.message && !e.message.includes("digest") ? e.message : "Couldn't add that color. Try again.");
+      onMessage(errorText(e, "Couldn't add that color. Try again."));
     } finally {
       setBusy(false);
     }
@@ -446,93 +457,116 @@ function CordColorField({ value, onChange, onMessage }: { value: string; onChang
     try {
       await deleteCordColorAction(c.id);
       setCordColors((cs) => cs.filter((x) => x.id !== c.id));
-      setRemoving(null);
-      onMessage(`${c.name} was removed from your cord colors. Listings that use it keep their color.`);
-    } catch {
-      onMessage("Couldn't remove that color. Try again.");
+      setConfirmDelete(false);
+      onMessage(`${c.name} was deleted from your cord colors. This listing keeps the color.`);
+    } catch (e) {
+      onMessage(errorText(e, "Couldn't delete that color. Try again."));
     } finally {
       setBusy(false);
     }
   }
 
+  const swatch = "bubbly h-11 w-11 rounded-full";
+  const ring = "0 0 0 3px #0B2A5B";
+
   return (
     <fieldset>
-      <legend className="sr-only">Cord color</legend>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <span aria-hidden className={labelClass}>Cord color</span>
-        <button
-          type="button"
-          aria-pressed={editing}
-          onClick={() => {
-            setEditing((e) => !e);
-            setRemoving(null);
-          }}
-          className="text-sm font-semibold text-navy underline underline-offset-4"
-        >
-          {editing ? "Done" : "Edit colors"}
-        </button>
-      </div>
-      {editing && <p className="mb-2 text-[13px] text-muted">Tap a color to remove it from the palette. Listings that use it keep their color.</p>}
+      <legend className={`${labelClass} mb-2`}>Cord color</legend>
       <div className="flex flex-wrap gap-2">
-        {swatches.map((c) => {
+        {!current && HEX.test(value) && (
+          <span title="Current color (not in your palette)" className={`${swatch} border-4 border-white`} style={{ background: value, boxShadow: ring }}>
+            <span className="sr-only">Current color, not in your palette</span>
+          </span>
+        )}
+        {cordColors.map((c) => {
           const on = same(c.hex, value);
-          const removable = editing && c.saved;
           return (
             <button
               key={c.id}
               type="button"
               title={c.name}
-              aria-label={removable ? `Remove ${c.name}` : c.name}
-              aria-pressed={removable ? undefined : on}
-              disabled={editing && !c.saved}
-              onClick={() => (removable ? setRemoving({ id: c.id, name: c.name, hex: c.hex }) : onChange(c.hex.toUpperCase()))}
-              className={`bubbly relative h-11 w-11 rounded-full border-4 border-white ${editing && !c.saved ? "opacity-40" : ""}`}
-              style={{ background: c.hex, boxShadow: !editing && on ? "0 0 0 3px #0B2A5B" : removing?.id === c.id ? "0 0 0 3px #C0201C" : undefined }}
-            >
-              {removable && (
-                <span aria-hidden className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-crimson text-[13px] font-bold leading-none text-white ring-2 ring-white">
-                  ×
-                </span>
-              )}
-            </button>
+              aria-label={c.name}
+              aria-pressed={on}
+              onClick={() => {
+                onChange(c.hex);
+                setConfirmDelete(false);
+                setAdding(false);
+              }}
+              className={`${swatch} border-4 border-white`}
+              style={{ background: c.hex, boxShadow: on ? ring : undefined }}
+            />
           );
         })}
+        <button
+          type="button"
+          title="Add a color"
+          aria-label="Add a color"
+          aria-expanded={adding}
+          onClick={() => {
+            setAdding((a) => !a);
+            setConfirmDelete(false);
+          }}
+          className={`${swatch} flex items-center justify-center border-2 border-dashed border-navy/50 bg-white text-navy`}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
       </div>
-      {removing && (
-        <div role="group" aria-label={`Remove ${removing.name}?`} className="pop mt-3 flex flex-wrap items-center gap-2.5 rounded-2xl border-2 border-[#E86A6A] bg-[#FBE7EA] p-3">
-          <p className="min-w-0 flex-[1_1_200px] text-[15px] font-semibold text-crimson">Remove {removing.name} from your cord colors?</p>
-          <div className="flex gap-2">
-            <button type="button" autoFocus disabled={busy} onClick={() => remove(removing)} className="bubbly h-11 rounded-[14px] bg-crimson px-4 text-[15px] font-bold text-white disabled:opacity-60">
-              Remove color
+
+      {adding ? (
+        <div className="pop mt-3 flex flex-col gap-3 rounded-2xl bg-sky p-3">
+          <ColorPicker id="new-hex" label="New color" value={newHex} onChange={setNewHex} />
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex min-w-0 flex-[1_1_160px] flex-col gap-1">
+              <span className="text-sm font-bold">Name</span>
+              <input
+                autoFocus
+                value={newName}
+                maxLength={40}
+                placeholder="e.g. Ocean blue"
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
+                className={`${inputClass} h-11!`}
+              />
+            </label>
+            <button type="button" disabled={busy} onClick={add} className="bubbly h-11 rounded-[14px] bg-navy px-4 text-[15px] font-bold text-white disabled:opacity-60">
+              Add color
             </button>
-            <button type="button" onClick={() => setRemoving(null)} className="bubbly h-11 rounded-[14px] bg-white px-4 text-[15px] font-bold text-ink">
-              Keep it
+            <button type="button" onClick={() => setAdding(false)} className="bubbly h-11 rounded-[14px] bg-white px-4 text-[15px] font-bold text-ink">
+              Cancel
             </button>
           </div>
         </div>
-      )}
-      {!editing && (
-        <>
-          <ColorPicker value={value} onChange={onChange} />
-          {!inPalette && HEX.test(value) && (
-            <div className="mt-2 flex flex-wrap items-end gap-2 rounded-2xl bg-sky p-3">
-              <label className="flex min-w-0 flex-[1_1_160px] flex-col gap-1">
-                <span className="text-sm font-bold">Save this color to your palette</span>
-                <input
-                  value={newName}
-                  maxLength={40}
-                  placeholder="Name, e.g. Ocean blue"
-                  onChange={(e) => setNewName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
-                  className={`${inputClass} h-11!`}
-                />
-              </label>
-              <button type="button" disabled={busy} onClick={save} className="bubbly h-11 rounded-[14px] bg-navy px-4 text-[15px] font-bold text-white disabled:opacity-60">
-                + Add color
+      ) : (
+        <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-sky p-3">
+          <ColorPicker id="l-hex" label={current ? current.name : "Custom color"} value={value} onChange={onChange}>
+            {current && !confirmDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="bubbly ml-auto h-11 rounded-[14px] border-2 border-[#E86A6A] bg-[#F4D6DC] px-4 text-[15px] font-bold text-crimson"
+              >
+                Delete
               </button>
+            )}
+          </ColorPicker>
+          {current && confirmDelete && (
+            <div role="group" aria-label={`Delete ${current.name}?`} className="pop flex flex-wrap items-center gap-2.5 rounded-2xl border-2 border-[#E86A6A] bg-[#FBE7EA] p-3">
+              <p className="min-w-0 flex-[1_1_200px] text-[15px] font-semibold text-crimson">
+                Delete {current.name} from your cord colors? Listings using it keep their color.
+              </p>
+              <div className="flex gap-2">
+                <button type="button" autoFocus disabled={busy} onClick={() => remove(current)} className="bubbly h-11 rounded-[14px] bg-crimson px-4 text-[15px] font-bold text-white disabled:opacity-60">
+                  Delete color
+                </button>
+                <button type="button" onClick={() => setConfirmDelete(false)} className="bubbly h-11 rounded-[14px] bg-white px-4 text-[15px] font-bold text-ink">
+                  Keep it
+                </button>
+              </div>
             </div>
           )}
-        </>
+        </div>
       )}
     </fieldset>
   );

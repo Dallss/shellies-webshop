@@ -2,13 +2,19 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 
 // Shoppers: anyone with a Google account can sign in.
-// Admin: only Google accounts whose email is listed in ADMIN_EMAILS (comma-separated).
+// Admins (owners): Google accounts listed in ADMIN_EMAILS (comma-separated).
+// Staff are stored in the database; see lib/roles.ts for who can open /admin.
 // Sessions are signed JWT cookies, so no database is needed yet.
 
 const adminEmails = (process.env.ADMIN_EMAILS ?? "")
   .split(",")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
+
+/** The admins (owners), as listed in ADMIN_EMAILS. */
+export function adminEmailList() {
+  return [...adminEmails];
+}
 
 export function isAdminEmail(email: string | null | undefined) {
   return !!email && adminEmails.includes(email.toLowerCase());
@@ -18,7 +24,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
   pages: { signIn: "/login" },
   callbacks: {
-    // Only accept Google accounts with a verified email, so ADMIN_EMAILS can't be spoofed.
+    // Only accept Google accounts with a verified email, so admin and staff emails can't be spoofed.
     signIn({ account, profile }) {
       if (account?.provider === "google") return profile?.email_verified === true;
       return false;

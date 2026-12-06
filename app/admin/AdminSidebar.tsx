@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mascot, Wordmark } from "@/components/art";
-import { HomeIcon, OrdersIcon, PostIcon, TagIcon } from "@/components/icons";
+import { HomeIcon, OrdersIcon, PeopleIcon, PostIcon, TagIcon } from "@/components/icons";
 import { TabBar } from "@/components/TabBar";
 import { useAdmin } from "@/lib/admin-store";
+import type { Role } from "@/lib/roles";
 
 // A sidebar on wide screens. On phones it shrinks to a slim top bar, and the
 // sections move to a tab bar at the bottom of the screen.
 
-export function AdminSidebar() {
+export function AdminSidebar({ role }: { role: Role }) {
   const path = usePathname();
   const { orders } = useAdmin();
   const fresh = orders.filter((o) => o.status === "new").length;
@@ -19,6 +20,7 @@ export function AdminSidebar() {
     { href: "/admin/listings", label: "Listings", badge: 0, icon: <TagIcon className="h-6 w-6" /> },
     { href: "/admin/posts", label: "Posts", badge: 0, icon: <PostIcon className="h-6 w-6" /> },
     { href: "/admin/homepage", label: "Homepage", badge: 0, icon: <HomeIcon className="h-6 w-6" /> },
+    ...(role === "admin" ? [{ href: "/admin/accounts", label: "Accounts", badge: 0, icon: <PeopleIcon className="h-6 w-6" /> }] : []),
   ];
 
   return (
@@ -28,7 +30,7 @@ export function AdminSidebar() {
           <Mascot className="h-8 w-[38px] md:h-9 md:w-[44px]" />
           <span className="flex flex-col gap-1">
             <Wordmark light className="h-[18px] md:h-[20px]" />
-            <span className="text-[13px] text-sky-2">Shop admin</span>
+            <span className="text-[13px] text-sky-2">{role === "admin" ? "Shop admin" : "Shop staff"}</span>
           </span>
         </div>
         <Link href="/news" className="text-sm font-medium text-sky no-underline md:hidden">News page →</Link>

@@ -60,3 +60,12 @@ export const PostIcon = (p: P) => (
     <path d="m13.5 6.5 4 4" />
   </Svg>
 );
+
+/** Two people, for Manage accounts. */
+export const PeopleIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8.5" r="3.3" />
+    <path d="M3 19.5c.7-3.2 3-5 6-5s5.3 1.8 6 5" />
+    <path d="M15.5 5.6a3.2 3.2 0 0 1 0 6M17.5 14.8c1.8.6 3 2.2 3.5 4.7" />
+  </Svg>
+);

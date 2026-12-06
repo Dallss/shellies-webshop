@@ -279,3 +279,30 @@ export async function savePost(p: { id?: string; title: string; category: PostCa
 export async function deletePost(id: string) {
   await rest(`posts?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+// ---------- staff ----------
+
+export type StaffMember = { email: string; addedBy: string; addedAt: string };
+
+export async function listStaff(): Promise<StaffMember[]> {
+  const rows = await rest<{ email: string; added_by: string; created_at: string }[]>("staff?select=*&order=created_at.asc");
+  return rows.map((r) => ({ email: r.email, addedBy: r.added_by, addedAt: r.created_at }));
+}
+
+export async function isStaff(email: string) {
+  const rows = await rest<{ email: string }[]>(`staff?select=email&email=eq.${encodeURIComponent(email.toLowerCase())}`);
+  return rows.length > 0;
+}
+
+/** Adds a staff account. Adding someone who's already staff is a no-op. */
+export async function addStaff(email: string, addedBy: string) {
+  await rest("staff?on_conflict=email", {
+    method: "POST",
+    prefer: "resolution=ignore-duplicates",
+    body: JSON.stringify({ email: email.toLowerCase(), added_by: addedBy }),
+  });
+}
+
+export async function removeStaff(email: string) {
+  await rest(`staff?email=eq.${encodeURIComponent(email.toLowerCase())}`, { method: "DELETE" });
+}

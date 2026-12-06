@@ -4,9 +4,9 @@ import { auth, signOut } from "@/auth";
 import { Mascot } from "@/components/art";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 
-export const metadata: Metadata = { title: "Admins only", robots: { index: false } };
+export const metadata: Metadata = { title: "Staff only", robots: { index: false } };
 
-// Shown (with a 403) when a signed-in account that isn't on ADMIN_EMAILS opens /admin.
+// Shown when a signed-in account that isn't admin or staff opens /admin (see lib/roles.ts).
 export default async function NotAllowedPage() {
   const session = await auth();
 
@@ -21,7 +21,7 @@ export default async function NotAllowedPage() {
       <main className="relative mx-auto flex max-w-[1240px] justify-center px-6 pb-24 pt-14">
         <section className="flex w-full max-w-[460px] flex-col gap-6 rounded-[40px] bg-white p-[clamp(26px,5vw,44px)] text-center shadow-[0_10px_30px_rgba(0,64,160,0.08)]">
           <Mascot className="mx-auto h-[60px] w-[72px]" />
-          <h1 className="font-display text-[clamp(30px,5vw,40px)] font-extrabold leading-none tracking-[-0.03em] text-navy">Admins only</h1>
+          <h1 className="font-display text-[clamp(30px,5vw,40px)] font-extrabold leading-none tracking-[-0.03em] text-navy">Staff only</h1>
           <p className="text-[17px] leading-relaxed text-muted">
             {session?.user?.email ? (
               <>

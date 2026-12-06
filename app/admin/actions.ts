@@ -1,16 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth, isAdminEmail } from "@/auth";
 import * as db from "@/lib/db";
+import { currentStaff } from "@/lib/roles";
 import { ORDER_STEPS, POST_CATEGORIES, type OrderStatus, type PostCategory, type Product } from "@/lib/data";
 
-// Every admin write goes through here. Each action re-checks the caller is on ADMIN_EMAILS,
+// Every admin write goes through here. Each action re-checks the caller's role,
 // because server actions are reachable by POST from anywhere, not just from /admin pages.
 
+/** Admin or staff: orders, listings, posts and the homepage. */
+async function requireStaff() {
+  const me = await currentStaff();
+  if (!me) throw new Error("Not allowed");
+  return me;
+}
+
+/** Admin only: managing who has access. */
 async function requireAdmin() {
-  const session = await auth();
-  if (!isAdminEmail(session?.user?.email)) throw new Error("Not allowed");
+  const me = await currentStaff();
+  if (me?.role !== "admin") throw new Error("Not allowed");
+  return me;
 }
 
 /** Pages that show listings or posts to shoppers. */
@@ -23,13 +32,13 @@ function refreshShop() {
 const STATUSES: OrderStatus[] = [...ORDER_STEPS, "cancelled"];
 
 export async function setOrderStatusAction(id: string, status: OrderStatus) {
-  await requireAdmin();
+  await requireStaff();
   if (!STATUSES.includes(status)) throw new Error("Unknown status");
   return db.setOrderStatus(id, status);
 }
 
 export async function refreshOrdersAction() {
-  await requireAdmin();
+  await requireStaff();
   return db.listOrders();
 }
 
@@ -50,21 +59,21 @@ function cleanPatch(patch: ProductPatch): ProductPatch {
 }
 
 export async function createProductAction() {
-  await requireAdmin();
+  await requireStaff();
   const p = await db.createProduct({ name: "New Shellie", hex: "#C985DB", tint: "#F1E4F5", price: 149, stock: 0, shown: false, description: "", image: null });
   refreshShop();
   return p;
 }
 
 export async function updateProductAction(id: string, patch: ProductPatch) {
-  await requireAdmin();
+  await requireStaff();
   const p = await db.updateProduct(id, cleanPatch(patch));
   refreshShop();
   return p;
 }
 
 export async function deleteProductAction(id: string) {
-  await requireAdmin();
+  await requireStaff();
   const current = (await db.listProducts()).find((p) => p.id === id);
   await db.deleteProduct(id);
   await db.removeProductPhoto(current?.image);
@@ -75,7 +84,7 @@ const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 export async function setProductPhotoAction(id: string, form: FormData) {
-  await requireAdmin();
+  await requireStaff();
   const file = form.get("photo");
   if (!(file instanceof File)) throw new Error("No photo");
   if (!PHOTO_TYPES.includes(file.type)) throw new Error("Use a JPG, PNG or WebP photo.");
@@ -89,7 +98,7 @@ export async function setProductPhotoAction(id: string, form: FormData) {
 }
 
 export async function removeProductPhotoAction(id: string) {
-  await requireAdmin();
+  await requireStaff();
   const before = (await db.listProducts()).find((p) => p.id === id);
   const p = await db.updateProduct(id, { image: null });
   await db.removeProductPhoto(before?.image);
@@ -100,7 +109,7 @@ export async function removeProductPhotoAction(id: string) {
 // ---------- homepage ----------
 
 export async function setHeroPhotoAction(form: FormData) {
-  await requireAdmin();
+  await requireStaff();
   const file = form.get("photo");
   if (!(file instanceof File)) throw new Error("No photo");
   if (!PHOTO_TYPES.includes(file.type)) throw new Error("Use a JPG, PNG or WebP photo.");
@@ -111,7 +120,7 @@ export async function setHeroPhotoAction(form: FormData) {
 }
 
 export async function removeHeroPhotoAction() {
-  await requireAdmin();
+  await requireStaff();
   await db.removeHeroImage();
   refreshShop();
 }
@@ -119,7 +128,7 @@ export async function removeHeroPhotoAction() {
 // ---------- posts ----------
 
 export async function savePostAction(input: { id?: string; title: string; category: PostCategory; body: string; status: "published" | "draft" }) {
-  await requireAdmin();
+  await requireStaff();
   if (!POST_CATEGORIES.includes(input.category)) throw new Error("Unknown post type");
   if (input.status !== "published" && input.status !== "draft") throw new Error("Unknown status");
   const post = await db.savePost({
@@ -134,7 +143,30 @@ export async function savePostAction(input: { id?: string; title: string; catego
 }
 
 export async function deletePostAction(id: string) {
-  await requireAdmin();
+  await requireStaff();
   await db.deletePost(id);
   refreshShop();
+}
+
+// ---------- accounts (admin only) ----------
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function listStaffAction() {
+  await requireAdmin();
+  return db.listStaff();
+}
+
+export async function addStaffAction(email: string) {
+  const me = await requireAdmin();
+  const clean = String(email).trim().toLowerCase();
+  if (!EMAIL.test(clean) || clean.length > 254) throw new Error("That doesn't look like an email address.");
+  await db.addStaff(clean, me.email);
+  return db.listStaff();
+}
+
+export async function removeStaffAction(email: string) {
+  await requireAdmin();
+  await db.removeStaff(String(email).trim().toLowerCase());
+  return db.listStaff();
 }

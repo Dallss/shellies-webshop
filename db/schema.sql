@@ -50,9 +50,18 @@ create table if not exists posts (
   created_at   timestamptz not null default now()
 );
 
+-- Staff: Google accounts that can use the shop admin. Admins (the owners) are not stored here;
+-- they come from the ADMIN_EMAILS environment variable and are managed in Vercel.
+create table if not exists staff (
+  email      text primary key check (email = lower(email)),
+  added_by   text not null default '',
+  created_at timestamptz not null default now()
+);
+
 alter table products enable row level security;
 alter table orders   enable row level security;
 alter table posts    enable row level security;
+alter table staff    enable row level security;
 
 -- Seed: the six listings already in the shop, and the existing posts. Only inserted if missing.
 insert into products (id, name, hex, tint, price, stock, shown, description, sort) values

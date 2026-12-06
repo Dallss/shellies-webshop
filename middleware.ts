@@ -1,20 +1,15 @@
 import { NextResponse } from "next/server";
-import { auth, isAdminEmail } from "@/auth";
+import { auth } from "@/auth";
 
-// /admin: signed-in Google account on the ADMIN_EMAILS list only.
-// /account and /checkout: any signed-in shopper.
+// /admin, /account and /checkout need a signed-in account. Whether that account is admin or staff
+// is checked by app/admin/layout.tsx and every admin action (lib/roles.ts), since staff live in
+// the database and the middleware shouldn't hit it on every request.
 export default auth((req) => {
   const { pathname, search } = req.nextUrl;
-  const user = req.auth?.user;
-
-  if (!user) {
+  if (!req.auth?.user) {
     const login = new URL("/login", req.nextUrl);
     login.searchParams.set("next", pathname + search);
     return NextResponse.redirect(login);
-  }
-
-  if (pathname.startsWith("/admin") && !isAdminEmail(user.email)) {
-    return NextResponse.rewrite(new URL("/not-allowed", req.nextUrl), { status: 403 });
   }
 });
 

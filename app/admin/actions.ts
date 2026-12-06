@@ -60,7 +60,7 @@ function cleanPatch(patch: ProductPatch): ProductPatch {
   if (patch.stock !== undefined) out.stock = Math.max(0, Math.min(1_000_000, Math.round(Number(patch.stock) || 0)));
   if (patch.shown !== undefined) out.shown = !!patch.shown;
   if (patch.description !== undefined) out.description = String(patch.description).slice(0, 1000);
-  if (patch.collectionId !== undefined) out.collectionId = String(patch.collectionId);
+  if (patch.collectionId !== undefined) out.collectionId = patch.collectionId ? String(patch.collectionId) : null;
   return out;
 }
 
@@ -68,9 +68,10 @@ async function requireCollection(id: string) {
   if (!(await db.listCollections()).some((c) => c.id === id)) throw new Error("That collection doesn't exist anymore. Reload the page.");
 }
 
-export async function createProductAction(collectionId: string) {
+/** Adds a hidden listing, in a collection or (collectionId null) in none. */
+export async function createProductAction(collectionId: string | null = null) {
   await requireStaff();
-  await requireCollection(collectionId);
+  if (collectionId) await requireCollection(collectionId);
   const p = await db.createProduct({ collectionId, name: "New Shellie", hex: "#C985DB", tint: "#F1E4F5", price: 149, stock: 0, shown: false, description: "", image: null });
   refreshShop();
   return p;
@@ -79,7 +80,7 @@ export async function createProductAction(collectionId: string) {
 export async function updateProductAction(id: string, patch: ProductPatch) {
   await requireStaff();
   const clean = cleanPatch(patch);
-  if (clean.collectionId !== undefined) await requireCollection(clean.collectionId);
+  if (clean.collectionId) await requireCollection(clean.collectionId);
   const p = await db.updateProduct(id, clean);
   refreshShop();
   return p;

@@ -119,12 +119,12 @@ export async function deleteCordColor(id: string) {
 type ProductRow = Omit<Product, "collectionId"> & { collection_id: string | null; sort: number };
 
 const toProduct = ({ id, collection_id, name, hex, tint, price, stock, shown, description, image }: ProductRow): Product => ({
-  id, collectionId: collection_id ?? "", name, hex, tint, price, stock, shown, description, image,
+  id, collectionId: collection_id ?? null, name, hex, tint, price, stock, shown, description, image,
 });
 
 /** Product fields as database columns (collectionId -> collection_id). */
 function toRow<T extends Partial<Product>>({ collectionId, ...rest }: T) {
-  return collectionId === undefined ? rest : { ...rest, collection_id: collectionId };
+  return collectionId === undefined ? rest : { ...rest, collection_id: collectionId || null };
 }
 
 export async function listProducts(opts: { onlyShown?: boolean } = {}) {

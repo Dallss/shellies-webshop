@@ -136,10 +136,9 @@ insert into products (id, name, hex, tint, price, stock, shown, description, sor
   ('pearl',    'Pearl',    '#EFEBE3', '#E6E6EF', 149,  0, true, 'Soft white cord.', 6)
 on conflict (id) do nothing;
 
--- Listings without a collection (the ones from before collections existed, and the seed above)
--- go in the first collection, which is the Signature Collection.
-update products set collection_id = (select id from collections order by sort, created_at limit 1)
-where collection_id is null;
+-- (Listings may have no collection: collection_id null. The one-time move of pre-collection
+-- listings into the Signature Collection ran on Dec 6, 2026 and is no longer repeated, so a
+-- listing an admin takes out of a collection stays out.)
 
 insert into posts (id, title, category, status, body, published_at, created_at) values
   ('p1', 'Set up your Shellie in minutes on your own', 'Tips', 'published',

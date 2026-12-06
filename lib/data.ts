@@ -17,8 +17,8 @@ export type CordColor = {
 
 export type Product = {
   id: string;
-  /** The collection it's listed under. */
-  collectionId: string;
+  /** The collection it's listed under, or null for none. */
+  collectionId: string | null;
   name: string;
   hex: string;
   tint: string;
@@ -30,16 +30,15 @@ export type Product = {
   image?: string | null;
 };
 
-/** Collections in order, each with its listings, skipping collections that have none. */
+/** Collections in order, each with its listings, then listings with no collection
+ *  (collection: null) last. Groups without listings are left out. */
 export function groupByCollection(collections: Collection[], products: Product[]) {
   const known = new Set(collections.map((c) => c.id));
-  return collections
-    .map((c, i) => ({
-      collection: c,
-      // A listing whose collection is missing (shouldn't happen) shows under the first one.
-      products: products.filter((p) => p.collectionId === c.id || (i === 0 && !known.has(p.collectionId))),
-    }))
-    .filter((g) => g.products.length > 0);
+  const groups: { collection: Collection | null; products: Product[] }[] = [
+    ...collections.map((c) => ({ collection: c, products: products.filter((p) => p.collectionId === c.id) })),
+    { collection: null, products: products.filter((p) => !p.collectionId || !known.has(p.collectionId)) },
+  ];
+  return groups.filter((g) => g.products.length > 0);
 }
 
 export function formatPeso(n: number) {

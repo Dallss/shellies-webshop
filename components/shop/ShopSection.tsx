@@ -64,7 +64,7 @@ export function ShopSection({ products, collections }: { products: Product[]; co
 
           <div className="flex min-w-0 flex-[1_1_min(380px,100%)] flex-col gap-[22px] rounded-[32px] bg-navy sm:rounded-[40px] p-[clamp(24px,3.4vw,44px)] text-white">
             <div>
-              {selGroup && (
+              {selGroup?.collection && (
                 <p className="text-sm font-semibold uppercase tracking-[0.06em] text-sky-2">
                   {selGroup.collection.name}
                   {selGroup.collection.subtitle ? ` · ${selGroup.collection.subtitle}` : ""}
@@ -131,14 +131,19 @@ export function ShopSection({ products, collections }: { products: Product[]; co
       <section className="mx-auto flex max-w-[1240px] flex-wrap items-start gap-8 px-5 pb-20 pt-10 sm:px-6 sm:pb-24 sm:pt-12">
         <div className="min-w-0 flex-[999_1_min(600px,100%)]">
           {groups.map(({ collection, products: items }, gi) => (
-            <div key={collection.id} className={gi > 0 ? "mt-12" : ""}>
-              <h3 className="text-center font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] sm:text-[40px]">{collection.name}</h3>
-              {collection.subtitle && <p className="mt-1.5 text-center font-semibold text-navy">{collection.subtitle}</p>}
+            // Listings without a collection get a row of their own, with no heading.
+            <div key={collection?.id ?? "none"} className={gi > 0 ? "mt-12" : ""}>
+              {collection && (
+                <>
+                  <h3 className="text-center font-display text-[32px] font-extrabold leading-tight tracking-[-0.03em] sm:text-[40px]">{collection.name}</h3>
+                  {collection.subtitle && <p className="mt-1.5 text-center font-semibold text-navy">{collection.subtitle}</p>}
+                </>
+              )}
               {/* Horizontal row: card widths leave the next card partly visible so it's clear the row scrolls.
                   On phones it bleeds to the screen edge; py-4 keeps card shadows and hover lift from being clipped. */}
               <div
                 role="list"
-                aria-label={`${collection.name} colors`}
+                aria-label={collection ? `${collection.name} colors` : "More Shellies"}
                 className="reveal -mx-5 mt-4 flex snap-x snap-mandatory scroll-px-5 gap-[22px] overflow-x-auto overscroll-x-contain px-5 py-4 [scrollbar-width:none] sm:mx-0 sm:scroll-px-0 sm:px-0 sm:[scrollbar-width:thin]"
               >
                 {items.map((p) => (

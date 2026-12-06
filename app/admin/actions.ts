@@ -119,6 +119,24 @@ export async function removeProductPhotoAction(id: string) {
   return p;
 }
 
+// ---------- cord colors ----------
+
+export async function addCordColorAction(input: { name: string; hex: string }) {
+  await requireStaff();
+  const name = String(input.name).trim().slice(0, 40);
+  const hex = String(input.hex).trim().toUpperCase();
+  if (!name) throw new Error("Give the color a name.");
+  if (!/^#[0-9A-F]{6}$/.test(hex)) throw new Error("Use a hex code like #4F74C4.");
+  const existing = (await db.listCordColors()).find((c) => c.hex === hex);
+  if (existing) throw new Error(`That color is already in the palette as ${existing.name}.`);
+  return db.addCordColor({ name, hex });
+}
+
+export async function deleteCordColorAction(id: string) {
+  await requireStaff();
+  await db.deleteCordColor(String(id));
+}
+
 // ---------- collections ----------
 
 function cleanCollection(c: { name?: string; subtitle?: string }) {

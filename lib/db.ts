@@ -1,5 +1,5 @@
 import "server-only";
-import type { Collection, Order, OrderEvent, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
+import type { Collection, CordColor, Order, OrderEvent, OrderStatus, Payment, Post, PostCategory, Product } from "./data";
 
 // Server-side access to Supabase over HTTPS (PostgREST + Storage) with the service role key.
 // The key bypasses row level security, so this module must never be imported by client code.
@@ -91,6 +91,27 @@ export async function updateCollection(id: string, patch: { name?: string; subti
 /** Deletes an empty collection. The database refuses if it still has listings. */
 export async function deleteCollection(id: string) {
   await rest(`collections?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+// ---------- cord colors ----------
+
+export async function listCordColors(): Promise<CordColor[]> {
+  return rest<CordColor[]>("cord_colors?select=id,name,hex&order=sort.asc,created_at.asc");
+}
+
+export async function addCordColor(c: { name: string; hex: string }): Promise<CordColor> {
+  const [last] = await rest<{ sort: number }[]>("cord_colors?select=sort&order=sort.desc&limit=1");
+  const [row] = await rest<CordColor[]>("cord_colors?select=id,name,hex", {
+    method: "POST",
+    prefer: "return=representation",
+    body: JSON.stringify({ name: c.name, hex: c.hex, sort: (last?.sort ?? 0) + 1 }),
+  });
+  return row;
+}
+
+/** Removes a swatch from the palette. Listings that use the color keep it. */
+export async function deleteCordColor(id: string) {
+  await rest(`cord_colors?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 // ---------- products ----------

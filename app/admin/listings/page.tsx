@@ -6,11 +6,13 @@ import { PageTitle, Pill, Toast, coralBtn, dangerBtn, inputClass, labelClass, pr
 import { ProductPhoto } from "@/components/ProductPhoto";
 import { Switch } from "@/components/Switch";
 import { useAdmin } from "@/lib/admin-store";
-import { type Collection, type Product, formatPeso } from "@/lib/data";
+import { type Collection, type CordColor, type Product, formatPeso } from "@/lib/data";
 import {
+  addCordColorAction,
   createCollectionAction,
   createProductAction,
   deleteCollectionAction,
+  deleteCordColorAction,
   deleteProductAction,
   removeProductPhotoAction,
   setProductPhotoAction,
@@ -19,18 +21,6 @@ import {
 } from "../actions";
 
 type Editable = Partial<Pick<Product, "collectionId" | "name" | "hex" | "tint" | "price" | "stock" | "shown" | "description">>;
-
-// Cord colors, matched to the product photos. Lilac and Lime are spares for new colors.
-const SWATCHES: [string, string][] = [
-  ["Honey brown", "#94693A"],
-  ["Magenta", "#D500B4"],
-  ["Periwinkle", "#4F74C4"],
-  ["Sunny yellow", "#F9C95E"],
-  ["Black", "#1C1C1E"],
-  ["Cream", "#EFEBE3"],
-  ["Lilac", "#C985DB"],
-  ["Lime", "#9BDB4C"],
-];
 
 function stateOf(p: Product) {
   if (!p.shown) return { label: "Hidden", className: "bg-[#E6E6E6] text-[#555]" };
@@ -269,23 +259,7 @@ export default function ListingsPage() {
                 <input id="l-stock" type="number" min={0} value={sel.stock} onChange={(e) => patch({ stock: num(e.target.value) })} className={inputClass} />
               </div>
             </div>
-            <fieldset>
-              <legend className={`${labelClass} mb-2`}>Cord color</legend>
-              <div className="flex flex-wrap gap-2">
-                {(SWATCHES.some(([, hex]) => hex.toLowerCase() === sel.hex.toLowerCase()) ? SWATCHES : [["Current color", sel.hex], ...SWATCHES]).map(([name, hex]) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    aria-label={name}
-                    aria-pressed={sel.hex.toLowerCase() === hex.toLowerCase()}
-                    onClick={() => patch({ hex })}
-                    className="bubbly h-11 w-11 rounded-full border-4 border-white"
-                    style={{ background: hex, boxShadow: sel.hex.toLowerCase() === hex.toLowerCase() ? "0 0 0 3px #0B2A5B" : undefined }}
-                  />
-                ))}
-              </div>
-              <ColorPicker key={sel.id} value={sel.hex} onChange={(hex) => patch({ hex })} />
-            </fieldset>
+            <CordColorField key={sel.id} value={sel.hex} onChange={(hex) => patch({ hex })} onMessage={setToast} />
             <div className="flex flex-col gap-1.5">
               <label htmlFor="l-desc" className={labelClass}>Description</label>
               <textarea id="l-desc" rows={3} value={sel.description} onChange={(e) => patch({ description: e.target.value })} className="resize-y rounded-[14px] bg-field px-3.5 py-3 text-base text-ink" />
@@ -432,5 +406,134 @@ function CollectionHeader({
         )}
       </div>
     </div>
+  );
+}
+
+/** The cord color of a listing: the palette's swatches, any color via the picker, and managing
+ *  the palette itself (save the picked color as a swatch, or remove swatches). */
+function CordColorField({ value, onChange, onMessage }: { value: string; onChange: (hex: string) => void; onMessage: (msg: string) => void }) {
+  const { cordColors, setCordColors } = useAdmin();
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState<CordColor | null>(null);
+  const [newName, setNewName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const inPalette = cordColors.find((c) => same(c.hex, value));
+  const swatches: { id: string; name: string; hex: string; saved: boolean }[] = [
+    ...(inPalette || !HEX.test(value) ? [] : [{ id: "current", name: "Current color", hex: value, saved: false }]),
+    ...cordColors.map((c) => ({ ...c, saved: true })),
+  ];
+
+  async function save() {
+    const name = newName.trim();
+    if (!name) return onMessage("Give the color a name first, like \u201cOcean blue\u201d.");
+    setBusy(true);
+    try {
+      const c = await addCordColorAction({ name, hex: value });
+      setCordColors((cs) => [...cs, c]);
+      setNewName("");
+      onMessage(`${c.name} was added to your cord colors.`);
+    } catch (e) {
+      onMessage(e instanceof Error && e.message && !e.message.includes("digest") ? e.message : "Couldn't add that color. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(c: CordColor) {
+    setBusy(true);
+    try {
+      await deleteCordColorAction(c.id);
+      setCordColors((cs) => cs.filter((x) => x.id !== c.id));
+      setRemoving(null);
+      onMessage(`${c.name} was removed from your cord colors. Listings that use it keep their color.`);
+    } catch {
+      onMessage("Couldn't remove that color. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset>
+      <legend className="sr-only">Cord color</legend>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span aria-hidden className={labelClass}>Cord color</span>
+        <button
+          type="button"
+          aria-pressed={editing}
+          onClick={() => {
+            setEditing((e) => !e);
+            setRemoving(null);
+          }}
+          className="text-sm font-semibold text-navy underline underline-offset-4"
+        >
+          {editing ? "Done" : "Edit colors"}
+        </button>
+      </div>
+      {editing && <p className="mb-2 text-[13px] text-muted">Tap a color to remove it from the palette. Listings that use it keep their color.</p>}
+      <div className="flex flex-wrap gap-2">
+        {swatches.map((c) => {
+          const on = same(c.hex, value);
+          const removable = editing && c.saved;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              title={c.name}
+              aria-label={removable ? `Remove ${c.name}` : c.name}
+              aria-pressed={removable ? undefined : on}
+              disabled={editing && !c.saved}
+              onClick={() => (removable ? setRemoving({ id: c.id, name: c.name, hex: c.hex }) : onChange(c.hex.toUpperCase()))}
+              className={`bubbly relative h-11 w-11 rounded-full border-4 border-white ${editing && !c.saved ? "opacity-40" : ""}`}
+              style={{ background: c.hex, boxShadow: !editing && on ? "0 0 0 3px #0B2A5B" : removing?.id === c.id ? "0 0 0 3px #C0201C" : undefined }}
+            >
+              {removable && (
+                <span aria-hidden className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-crimson text-[13px] font-bold leading-none text-white ring-2 ring-white">
+                  ×
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {removing && (
+        <div role="group" aria-label={`Remove ${removing.name}?`} className="pop mt-3 flex flex-wrap items-center gap-2.5 rounded-2xl border-2 border-[#E86A6A] bg-[#FBE7EA] p-3">
+          <p className="min-w-0 flex-[1_1_200px] text-[15px] font-semibold text-crimson">Remove {removing.name} from your cord colors?</p>
+          <div className="flex gap-2">
+            <button type="button" autoFocus disabled={busy} onClick={() => remove(removing)} className="bubbly h-11 rounded-[14px] bg-crimson px-4 text-[15px] font-bold text-white disabled:opacity-60">
+              Remove color
+            </button>
+            <button type="button" onClick={() => setRemoving(null)} className="bubbly h-11 rounded-[14px] bg-white px-4 text-[15px] font-bold text-ink">
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+      {!editing && (
+        <>
+          <ColorPicker value={value} onChange={onChange} />
+          {!inPalette && HEX.test(value) && (
+            <div className="mt-2 flex flex-wrap items-end gap-2 rounded-2xl bg-sky p-3">
+              <label className="flex min-w-0 flex-[1_1_160px] flex-col gap-1">
+                <span className="text-sm font-bold">Save this color to your palette</span>
+                <input
+                  value={newName}
+                  maxLength={40}
+                  placeholder="Name, e.g. Ocean blue"
+                  onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
+                  className={`${inputClass} h-11!`}
+                />
+              </label>
+              <button type="button" disabled={busy} onClick={save} className="bubbly h-11 rounded-[14px] bg-navy px-4 text-[15px] font-bold text-white disabled:opacity-60">
+                + Add color
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </fieldset>
   );
 }

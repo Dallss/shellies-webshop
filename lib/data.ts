@@ -7,6 +7,14 @@ export type Collection = {
   subtitle: string;
 };
 
+/** A swatch in the admin's cord color palette. Listings store their own hex, not a reference. */
+export type CordColor = {
+  id: string;
+  name: string;
+  /** Uppercase, e.g. "#4F74C4". */
+  hex: string;
+};
+
 export type Product = {
   id: string;
   /** The collection it's listed under. */

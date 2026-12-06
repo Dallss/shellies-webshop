@@ -36,6 +36,33 @@ where not exists (select 1 from collections);
 -- A collection can't be deleted while it still has listings (on delete restrict).
 alter table products add column if not exists collection_id text references collections (id) on delete restrict;
 
+-- Cord colors: the palette of swatches admins pick from when editing a listing.
+-- Listings store their own hex, so removing a color from the palette never changes a listing.
+-- Created and seeded with the original swatches in one step, so a color an admin removed
+-- doesn't come back on the next deploy.
+do $$
+begin
+  if to_regclass('public.cord_colors') is null then
+    create table cord_colors (
+      id         text primary key default ('c-' || substr(md5(random()::text), 1, 10)),
+      name       text not null check (length(name) between 1 and 40),
+      hex        text not null unique check (hex ~ '^#[0-9A-F]{6}$'),
+      sort       integer not null default 0,
+      created_at timestamptz not null default now()
+    );
+    insert into cord_colors (name, hex, sort) values
+      ('Honey brown',  '#94693A', 1),
+      ('Magenta',      '#D500B4', 2),
+      ('Periwinkle',   '#4F74C4', 3),
+      ('Sunny yellow', '#F9C95E', 4),
+      ('Black',        '#1C1C1E', 5),
+      ('Cream',        '#EFEBE3', 6),
+      ('Lilac',        '#C985DB', 7),
+      ('Lime',         '#9BDB4C', 8);
+  end if;
+end
+$$;
+
 create sequence if not exists order_number start 1001;
 
 create table if not exists orders (
@@ -97,6 +124,7 @@ alter table posts    enable row level security;
 alter table staff    enable row level security;
 alter table collections enable row level security;
 alter table order_events enable row level security;
+alter table cord_colors  enable row level security;
 
 -- Seed: the six listings already in the shop, and the existing posts. Only inserted if missing.
 insert into products (id, name, hex, tint, price, stock, shown, description, sort) values
